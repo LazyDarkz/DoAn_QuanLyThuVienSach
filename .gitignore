@@ -361,3 +361,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Ignore upload folders with large files
+**/uploads/
+**/wwwroot/uploads/
