@@ -1,0 +1,29 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Batch upload PDF & quét tự động";
+}
+
+<div class="bg-white p-6 rounded-xl shadow-lg max-w-2xl mx-auto">
+    <h2 class="text-2xl font-semibold mb-4">Batch upload PDF &amp; quét dữ liệu</h2>
+    <p class="text-gray-600 mb-4">
+        Chọn nhiều file PDF, hệ thống sẽ tự động quét và lưu log vào mục <strong>Log quét PDF</strong> để bạn soát lại trước khi tạo sách.
+    </p>
+
+    <form asp-controller="Admin" asp-action="BatchUploadPdfs" method="post" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div class="mb-3">
+            <label class="form-label fw-semibold">Chọn file PDF</label>
+            <input type="file" name="pdfFiles" multiple accept=".pdf,application/pdf" class="form-control" />
+            <small class="text-muted">Có thể chọn nhiều file cùng lúc.</small>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            <i class="fas fa-cloud-upload-alt"></i> Tải lên &amp; quét
+        </button>
+        <a asp-controller="Admin" asp-action="Index" asp-route-module="pdfscanlog" class="btn btn-secondary ms-2">
+            Xem Log quét PDF
+        </a>
+    </form>
+</div>
+
+

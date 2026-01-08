@@ -1,0 +1,435 @@
+﻿@using DoAn_QuanLyThuVienSach.ViewModel;
+@using Microsoft.AspNetCore.Http;
+@using Microsoft.EntityFrameworkCore;
+@inject IHttpContextAccessor HttpContextAccessor;
+@inject DoAn_QuanLyThuVienSach.Data.DataContext LayoutDb;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="utf-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title>@ViewData["Title"] - Thư Viện Tri Thức</title>
+
+ <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+ <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+
+ <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+ <!-- Request Vietnamese subset so diacritics render correctly -->
+ <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap&subset=vietnamese" rel="stylesheet">
+
+</head>
+<body>
+ <header class="main-header" id="mainHeader">
+ <a asp-controller="TrangChu" asp-action="Index" class="logo" id="homeLink"><i class="fas fa-book-open"></i> Thư Viện Tri Thức</a>
+ 
+ <nav class="main-nav">
+ <a asp-controller="TrangChu" asp-action="Index" class="active">Trang Chủ</a>
+
+ <div class="nav-item dropdown d-inline-block">
+
+ <a class="nav-link dropdown-toggle" href="#" id="theLoaiDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ Thể Loại
+ </a>
+
+ <ul class="dropdown-menu" aria-labelledby="theLoaiDropdown">
+
+ @{
+ var menuGroups = LayoutDb.CategoryGroups
+ .Include(g => g.Categories)
+ .OrderBy(g => g.Name)
+ .Select(g => new CategoryGroupMenuVM
+ {
+ CategoryGroupId = g.CategoryGroupId,
+ Name = g.Name,
+ IconClass = g.IconClass,
+ Categories = g.Categories
+ .OrderBy(c => c.Name)
+ .ToList(),
+ BookCount = LayoutDb.BookCategories
+ .Where(bc => bc.Category.CategoryGroupId == g.CategoryGroupId)
+ .Select(bc => bc.BookId)
+ .Distinct()
+ .Count()
+ })
+ .ToList();
+ }
+
+ @if (menuGroups.Any())
+ {
+ var groupIndex =0;
+ @foreach (var group in menuGroups)
+ {
+ <li class="dropdown-header d-flex justify-content-between align-items-center text-primary fw-semibold">
+ <span><i class="@group.IconClass"></i> @group.Name</span>
+ <span class="badge bg-secondary">@group.BookCount</span>
+ </li>
+
+ if (group.Categories != null && group.Categories.Count >0)
+ {
+ foreach (var category in group.Categories)
+ {
+ <li>
+ <a class="dropdown-item"
+ asp-controller="TheLoai"
+ asp-action="Details"
+ asp-route-id="@category.Name">
+ @category.Name
+ </a>
+ </li>
+ }
+ }
+ else
+ {
+ <li>
+ <span class="dropdown-item text-muted">Chưa có thể loại nào</span>
+ </li>
+ }
+
+ groupIndex++;
+ if (groupIndex < menuGroups.Count)
+ {
+ <li><hr class="dropdown-divider" /></li>
+ }
+ }
+ }
+ else
+ {
+ <li><a class="dropdown-item disabled" href="#">Không có dữ liệu</a></li>
+ }
+ </ul>
+
+ </div>
+
+ <a asp-controller="Contact" asp-action="Index">Thông tin / Liên hệ</a>
+ </nav>
+
+ <div class="d-flex align-items-center gap-2">
+     <button class="nav-toggle d-md-none" id="navToggle" aria-label="Menu">
+         <i class="fas fa-bars"></i>
+     </button>
+ </div>
+
+ <div class="header-actions d-none d-md-flex">
+ <div class="header-actions">
+<div class="search-bar">
+<form asp-controller="TrangChu" asp-action="Search" method="get" autocomplete="off">
+<i class="fas fa-search"></i>
+<input id="globalSearchBox" type="text" name="keyword" placeholder="Tìm kiếm sách..."
+value="@ViewBag.Keyword" />
+<div id="searchSuggestions" class="search-suggestions d-none"></div>
+</form>
+</div>
+
+ </div>
+
+ @{
+ var userRole = HttpContextAccessor.HttpContext?.Session.GetString("Role");
+ var memberIdStr = HttpContextAccessor.HttpContext?.Session.GetString("MemberId");
+ int? layoutMemberId = null;
+ if (int.TryParse(memberIdStr, out var parsedMemberId))
+ {
+ layoutMemberId = parsedMemberId;
+ }
+ var recentNotifications = layoutMemberId.HasValue
+ ? LayoutDb.Notifications
+ .AsNoTracking()
+ .Where(n => n.MemberId == layoutMemberId)
+ .OrderByDescending(n => n.CreatedAt)
+ .Take(5)
+ .ToList()
+ : new List<DoAn_QuanLyThuVienSach.Models.Notification>();
+ var unreadNotificationCount = recentNotifications.Count(n => !n.IsRead);
+
+ string? avatarUrl = null;
+ if (layoutMemberId.HasValue)
+ {
+     var member = LayoutDb.Members.FirstOrDefault(m => m.MemberId == layoutMemberId.Value);
+     avatarUrl = member?.AvatarUrl;
+ }
+ }
+
+ @if (ViewBag.Username != null)
+ {
+<div class="user-menu" id="userMenu">
+ <div class="user-trigger">
+ <div class="d-flex align-items-center gap-2">
+     <img src="@(string.IsNullOrEmpty(avatarUrl) ? Url.Content("~/images/default-avatar.png") : avatarUrl)"
+          alt="Avatar" class="rounded-circle" style="width:32px;height:32px;object-fit:cover;border:1px solid #e5e7eb;">
+     <span class="username">Xin chào, @ViewBag.Username</span>
+ </div>
+ <div class="d-flex align-items-center gap-2 ms-2">
+ <i class="fas fa-bell position-relative">
+ @if (unreadNotificationCount >0)
+ {
+ <span class="position-absolute translate-middle badge rounded-pill bg-danger" style="font-size:0.6rem; top:-4px; right:-10px;">
+ @unreadNotificationCount
+ </span>
+ }
+ </i>
+ <i class="fas fa-chevron-down"></i>
+ </div>
+ </div>
+<div class="dropdown-content" id="dropdownContent">
+
+<a asp-controller="TrangChu" asp-action="Profile"><i class="fas fa-user-circle"></i> Thông tin tài khoản</a>
+
+<a href="javascript:void(0)" id="themeToggle" class="dropdown-item">
+    <i class="fas fa-moon"></i> Chế độ tối / sáng
+</a>
+
+ <div class="dropdown-divider"></div>
+
+ @*<a asp-controller="Notification" asp-action="Index"><i class="fas fa-bell"></i> Thông báo của tôi</a>*@
+ <a asp-controller="Notification" asp-action="Index" class="d-flex align-items-center gap-2">
+ <i class="fas fa-bell position-relative">
+ @if (unreadNotificationCount >0)
+ {
+ <span class="position-absolute translate-middle badge rounded-pill bg-danger"
+ style="font-size:0.6rem; top:-4px; right:-10px;">
+ @unreadNotificationCount
+ </span>
+ }
+ </i>
+ <span>Thông báo của tôi</span>
+ </a>
+
+
+ <div class="dropdown-divider"></div>
+
+ <a asp-controller="Favorite" asp-action="Index"><i class="fas fa-heart"></i> Sách yêu thích</a>
+
+ <div class="dropdown-divider"></div>
+
+ @if (!string.IsNullOrEmpty(userRole) && userRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+ {
+ <a asp-controller="Admin" asp-action="Index"><i class="fas fa-book"></i> Quản lý sách</a>
+
+ <div class="dropdown-divider"></div>
+ }
+
+ <a class="dropdown-item" id="logoutLink" asp-controller="TrangChu" asp-action="Logout">
+ <i class="fas fa-sign-out-alt"></i> Đăng xuất
+ </a>
+ </div>
+ </div>
+ }
+ else
+ {
+ <div class="auth-links">
+ <a asp-controller="Account" asp-action="Login" class="login">Đăng Nhập</a>
+ </div>
+ }
+ </div>
+ </header>
+
+ <div class="container flex-grow-1">
+ <main role="main" class="pb-3">
+ @RenderBody()
+ </main>
+ </div>
+
+ <footer class="library-footer">
+ <div class="footer-container">
+ <div class="footer-col">
+ <h3 class="footer-logo"><i class="fas fa-book-open"></i> Thư Viện Tri Thức</h3>
+ <p>Hệ thống quản lý sách do nhóm gồm các thành viên thực hiện.</p>
+ <p>Nhóm trưởng: Trần Phước Thịnh</p>
+ <p>Thành viên: Đinh luyện Quốc Thắng</p>
+ <p>Thành viên: Huỳnh Đức Toàn</p>
+ </div>
+
+ <div class="footer-col">
+ <h4>Liên hệ</h4>
+ <ul>
+ <li><i class="fas fa-map-marker-alt"></i>480/13/5/20 Mã Lò, P.Bình Hưng Hoà A, Q.Bình Tân</li>
+ <li><i class="fas fa-phone"></i>0569420644</li>
+ <li><i class="fas fa-envelope"></i>phuocthinh123456789100@gmail.com</li>
+ </ul>
+ </div>
+
+ <div class="footer-col">
+ <h4>Kết nối</h4>
+ <div class="social-links">
+ <a href="https://www.facebook.com/profile.php?id=100029140061124" target="_blank"><i class="fab fa-facebook-f"></i></a>
+ <a href="" target="_blank"><i class="fab fa-tiktok"></i></a>
+ <a href="" target="_blank"><i class="fab fa-youtube"></i></a>
+ <a href="" target="_blank"><i class="fab fa-instagram"></i></a>
+ </div>
+ </div>
+ </div>
+
+ <div class="footer-bottom">
+ <p>&copy; @DateTime.Now.Year - Thư viện Vanh Vanh. All rights reserved. <a asp-area="" asp-controller="Home" asp-action="Privacy">Chính sách bảo mật</a></p>
+ </div>
+ </footer>
+
+ <script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/site.js" asp-append-version="true"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+@await RenderSectionAsync("Scripts", required: false)
+
+<script>
+    // Toast toàn site dựa trên TempData
+    document.addEventListener('DOMContentLoaded', function () {
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <text>
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: @Html.Raw(Json.Serialize(TempData["SuccessMessage"])),
+                showConfirmButton: false,
+                timer: 2000,
+                timerProgressBar: true
+            });
+            </text>
+        }
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <text>
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'error',
+                title: @Html.Raw(Json.Serialize(TempData["ErrorMessage"])),
+                showConfirmButton: false,
+                timer: 2500,
+                timerProgressBar: true
+            });
+            </text>
+        }
+    });
+</script>
+
+<script>
+    (function () {
+        const input = document.getElementById('globalSearchBox');
+        const suggestionBox = document.getElementById('searchSuggestions');
+        if (!input || !suggestionBox) return;
+
+        let timeoutId = null;
+
+        function clearSuggestions() {
+            suggestionBox.innerHTML = '';
+            suggestionBox.classList.add('d-none');
+        }
+
+        input.addEventListener('input', function () {
+            const query = this.value.trim();
+            if (timeoutId) clearTimeout(timeoutId);
+
+            if (query.length === 0) {
+                clearSuggestions();
+                return;
+            }
+
+            timeoutId = setTimeout(function () {
+                fetch('@Url.Action("SearchSuggestions", "TrangChu")?q=' + encodeURIComponent(query))
+                    .then(r => r.json())
+                    .then(data => {
+                        if (!Array.isArray(data) || data.length === 0) {
+                            clearSuggestions();
+                            return;
+                        }
+
+                        suggestionBox.innerHTML = '';
+                        data.forEach(item => {
+                            const row = document.createElement('div');
+                            row.className = 'search-suggestion-item';
+                            row.innerHTML = `
+                                <img src="${item.cover}" alt="${item.title}" />
+                                <div class="info">
+                                    <div class="title">${item.title}</div>
+                                    <div class="author">${item.authors || ''}</div>
+                                    <div class="category">${item.categories || ''}</div>
+                                </div>`;
+                            row.addEventListener('mousedown', function (e) {
+                                e.preventDefault();
+                                window.location.href = '@Url.Action("Detail", "TrangChu")/' + item.id;
+                            });
+                            suggestionBox.appendChild(row);
+                        });
+                        suggestionBox.classList.remove('d-none');
+                    })
+                    .catch(() => clearSuggestions());
+            }, 200);
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!suggestionBox.contains(e.target) && e.target !== input) {
+                clearSuggestions();
+            }
+        });
+    })();
+</script>
+
+ @if (TempData["SuccessMessage"] != null)
+ {
+ <script type="text/javascript">
+ Swal.fire({
+ title: 'Thành Công!',
+ text: @Html.Raw(Json.Serialize(TempData["SuccessMessage"] ?? string.Empty)),
+ icon: 'success',
+ confirmButtonText: 'OK'
+ });
+ </script>
+ }
+
+
+ <script>
+ document.addEventListener('DOMContentLoaded', function () {
+ const userMenu = document.getElementById('userMenu');
+ if (userMenu) {
+ const trigger = userMenu.querySelector('.user-trigger');
+ const dropdown = document.getElementById('dropdownContent');
+
+ trigger.addEventListener('click', function (event) {
+ event.stopPropagation();
+ dropdown.classList.toggle('show');
+ userMenu.classList.toggle('open');
+ });
+
+ // Đóng dropdown khi click ra ngoài
+ window.addEventListener('click', function (e) {
+ if (!userMenu.contains(e.target)) {
+ if (dropdown.classList.contains('show')) {
+ dropdown.classList.remove('show');
+ userMenu.classList.remove('open');
+ }
+ }
+ });
+ }
+
+ const logoutLink = document.getElementById('logoutLink');
+
+ if (logoutLink) {
+ logoutLink.addEventListener('click', function (event) {
+ // Ngăn link chuyển hướng ngay lập tức
+ event.preventDefault();
+
+ const logoutUrl = this.href;
+
+ Swal.fire({
+ title: 'Bạn có chắc chắn muốn đăng xuất?',
+ text: "Bạn sẽ cần đăng nhập lại để tiếp tục.",
+ icon: 'warning',
+ showCancelButton: true,
+ confirmButtonColor: '#3085d6',
+ cancelButtonColor: '#d33',
+ confirmButtonText: 'Có, đăng xuất!',
+ cancelButtonText: 'Không'
+ }).then((result) => {
+ if (result.isConfirmed) {
+ // Nếu người dùng xác nhận, chuyển hướng đến trang đăng xuất
+ window.location.href = logoutUrl;
+ }
+ })
+ });
+ }
+ });
+ </script>
+
+</body>
+</html>

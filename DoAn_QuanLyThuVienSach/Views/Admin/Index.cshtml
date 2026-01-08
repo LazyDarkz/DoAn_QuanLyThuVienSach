@@ -1,0 +1,189 @@
+﻿@model DoAn_QuanLyThuVienSach.ViewModel.AdminDashboardVM
+@{
+    Layout = "_AdminLayout";
+    var partialViewName = ViewData["PartialViewName"] as string;
+    var moduleData = ViewData["ModuleData"];
+    var currentModule = (ViewData["CurrentModule"] as string ?? "dashboard").ToLower();
+}
+
+@if (currentModule == "dashboard")
+{
+    <div class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-gray-500 text-sm">Tổng lượt đọc</div>
+                    <div class="text-2xl font-bold">@Model.TotalViews</div>
+                </div>
+                <div class="text-primary text-3xl">
+                    <i class="fas fa-eye"></i>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-gray-500 text-sm">Tổng lượt thích</div>
+                    <div class="text-2xl font-bold">@Model.TotalFavorites</div>
+                </div>
+                <div class="text-red-500 text-3xl">
+                    <i class="fas fa-heart"></i>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-gray-500 text-sm">Sách mới 30 ngày</div>
+                    <div class="text-2xl font-bold">@Model.NewBooksLast30Days</div>
+                </div>
+                <div class="text-secondary text-3xl">
+                    <i class="fas fa-book-medical"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white p-4 rounded-xl shadow-sm lg:col-span-2">
+                <h2 class="text-lg font-semibold mb-3">Top sách theo lượt đọc / lượt thích</h2>
+                <canvas id="topBooksChart" height="140"></canvas>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm">
+                <h2 class="text-lg font-semibold mb-3">Sách mới 7 ngày gần đây</h2>
+                <canvas id="newBooksChart" height="140"></canvas>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="bg-white p-6 rounded-xl shadow-lg">
+        <div class="mb-6">
+            <form asp-action="Index" method="get" class="flex items-center w-full max-w-lg">
+                <input type="hidden" name="module" value="@(ViewData["CurrentModule"])" />
+
+                <div class="relative w-full">
+                    <input type="text" name="searchString" value="@ViewData["CurrentFilter"]" placeholder="Tìm kiếm..." class="p-3 w-full border border-gray-300 rounded-l-lg focus:ring-primary focus:border-primary">
+                    @if (!string.IsNullOrEmpty(ViewData["CurrentFilter"] as string))
+                    {
+                        <a asp-action="Index" asp-route-module="@(ViewData["CurrentModule"])" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600" title="Xóa bộ lọc">
+                            <i class="fas fa-times-circle"></i>
+                        </a>
+                    }
+                </div>
+                <button type="submit" class="bg-primary text-white p-3 rounded-r-lg hover:bg-indigo-600 transition duration-150">
+                    <i class="fas fa-search"></i>
+                </button>
+            </form>
+        </div>
+
+        <div class="overflow-x-auto">
+            @if (!string.IsNullOrEmpty(partialViewName) && moduleData != null)
+            {
+                @await Html.PartialAsync(partialViewName, moduleData)
+            }
+            else
+            {
+                <p>Module không hợp lệ.</p>
+            }
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // JavaScript cho nút Xóa với SweetAlert2 (cho các module danh sách)
+        document.addEventListener('DOMContentLoaded', function () {
+            const deleteForms = document.querySelectorAll('.delete-form');
+            deleteForms.forEach(form => {
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    Swal.fire({
+                        title: 'Bạn có chắc chắn muốn xóa?',
+                        text: "Hành động này không thể hoàn tác!",
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d33',
+                        cancelButtonColor: '#3085d6',
+                        confirmButtonText: 'Vâng, xóa nó!',
+                        cancelButtonText: 'Hủy'
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            form.submit();
+                        }
+                    });
+                });
+            });
+        });
+
+        // Hiển thị thông báo thành công/lỗi
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <text>
+            Swal.fire({ icon: 'success', title: 'Thành công!', text: @Html.Raw(Json.Serialize(TempData["SuccessMessage"])), timer: 2000, showConfirmButton: false });
+            </text>
+        }
+
+        // Nếu đang ở dashboard thì render biểu đồ
+        @if ((ViewData["CurrentModule"] as string ?? "dashboard").ToLower() == "dashboard")
+        {
+            <text>
+            document.addEventListener('DOMContentLoaded', function () {
+                var topCtx = document.getElementById('topBooksChart');
+                if (topCtx) {
+                    var topBooksChart = new Chart(topCtx, {
+                        type: 'bar',
+                        data: {
+                            labels: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TopBookTitles)),
+                            datasets: [
+                                {
+                                    label: 'Lượt đọc',
+                                    backgroundColor: 'rgba(79, 70, 229, 0.7)',
+                                    data: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TopBookViews))
+                                },
+                                {
+                                    label: 'Lượt thích',
+                                    backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                                    data: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TopBookFavorites))
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { position: 'top' }
+                            },
+                            scales: {
+                                x: { stacked: false },
+                                y: { beginAtZero: true }
+                            }
+                        }
+                    });
+                }
+
+                var newCtx = document.getElementById('newBooksChart');
+                if (newCtx) {
+                    var newBooksChart = new Chart(newCtx, {
+                        type: 'bar',
+                        data: {
+                            labels: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Last7DaysLabels)),
+                            datasets: [{
+                                label: 'Sách mới',
+                                backgroundColor: 'rgba(16, 185, 129, 0.7)',
+                                data: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Last7DaysNewBooks))
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                y: { beginAtZero: true }
+                            }
+                        }
+                    });
+                }
+            });
+            </text>
+        }
+    </script>
+}

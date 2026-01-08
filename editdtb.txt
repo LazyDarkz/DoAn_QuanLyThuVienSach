@@ -1,0 +1,6 @@
+Vào trang appsettings.json Program.cs và DataContext.cs và thêm các dòng code sau:
+1. Sửa dòng 41: optionsBuilder.UseSqlServer("Server=DESKTOP-ITVKNOS;Database=QuanLyTV;Trusted_Connection=True;TrustServerCertificate=True;");
+2. chạy lệnh:
+    dotnet ef migrations remove
+    dotnet ef migrations add Name
+    dotnet ef database update

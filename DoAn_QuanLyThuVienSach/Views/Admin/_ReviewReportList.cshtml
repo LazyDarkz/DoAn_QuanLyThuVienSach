@@ -1,0 +1,90 @@
+@model IEnumerable<DoAn_QuanLyThuVienSach.Models.ReviewReport>
+
+<div class="bg-white shadow rounded-lg p-4">
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Người báo cáo</th>
+                    <th>Sách</th>
+                    <th>Lý do</th>
+                    <th>Trạng thái</th>
+                    <th>Thời gian</th>
+                    <th>Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">Không có báo cáo nào.</td>
+                    </tr>
+                }
+                else
+                {
+                    var index = 1;
+                    foreach (var report in Model)
+                    {
+                        var reporterName = report.Member?.Name ?? "Người dùng ẩn danh";
+                        var reporterEmail = report.Member?.Email ?? "N/A";
+                        var bookTitle = report.Review?.Book?.Title ?? "Không rõ sách";
+                        var reviewOwner = report.Review?.Member?.Name ?? "Không rõ";
+                        <tr>
+                            <td>@index</td>
+                            <td>
+                                <div class="fw-semibold">@reporterName</div>
+                                <div class="text-muted small">@reporterEmail</div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">@bookTitle</div>
+                                <div class="text-muted small">Đánh giá của: @reviewOwner</div>
+                            </td>
+                            <td>@report.Reason</td>
+                            <td>
+                                @if (report.Status == "Pending")
+                                {
+                                    <span class="badge text-bg-warning">Chờ xử lý</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-success">Đã xử lý</span>
+                                }
+                            </td>
+                            <td>
+                                <div>@report.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                                @if (report.ResolvedAt.HasValue)
+                                {
+                                    <div class="text-muted small">Hoàn tất: @report.ResolvedAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                                }
+                            </td>
+                            <td>
+                                @if (report.Status == "Pending")
+                                {
+                                    <form asp-action="ResolveReviewReport" method="post" class="d-flex flex-column gap-2">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@report.ReviewReportId" />
+                                        <select name="actionType" class="form-select form-select-sm">
+                                            <option value="keep">Giữ lại đánh giá</option>
+                                            <option value="delete">Xoá đánh giá</option>
+                                        </select>
+                                        <textarea class="form-control form-control-sm" name="adminNote" rows="2" placeholder="Ghi chú phản hồi (gửi cho người báo cáo)"></textarea>
+                                        <button type="submit" class="btn btn-sm btn-success">
+                                            <i class="fas fa-check me-1"></i> Hoàn tất xử lý
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <div class="text-muted small">@report.AdminNote</div>
+                                }
+                            </td>
+                        </tr>
+                        index++;
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+

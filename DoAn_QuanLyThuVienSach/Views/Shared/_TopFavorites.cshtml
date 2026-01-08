@@ -1,0 +1,38 @@
+@model DoAn_QuanLyThuVienSach.ViewModel.TopFavoritesViewModel
+
+<style>
+/* Ranking widget styles */
+.ranking-widget { background:#fff; border-radius:12px; padding:18px; box-shadow:08px30px rgba(0,0,0,0.07); }
+.ranking-title { font-size:1.25rem; font-weight:600; margin-bottom:12px; }
+.ranking-column { padding:12px; }
+.ranking-top-item { display:flex; gap:12px; align-items:center; padding-bottom:10px; }
+.ranking-top-item img { width:74px; height:100px; object-fit:cover; border-radius:4px; box-shadow:02px6px rgba(0,0,0,0.08); }
+.ranking-top-item .meta { flex:1; }
+.ranking-list { margin-top:8px; }
+.ranking-list .row-item { display:flex; align-items:center; padding:10px0; border-top:1px solid #eee; }
+.ranking-list .rank-num { width:36px; text-align:center; color:#2b9af3; font-weight:700; }
+.ranking-list .item-title { font-weight:600; color:#212529; }
+.ranking-list .item-sub { color:#6c757d; font-size:0.9rem; }
+@@media (max-width:991px) {
+ .ranking-columns { flex-direction:column; }
+ .ranking-column { padding:8px0; }
+ .ranking-top-item img { width:54px; height:74px; }
+}
+</style>
+
+<div class="ranking-widget">
+ <div class="d-flex ranking-columns">
+ <div class="ranking-column col-md-4">
+ <div class="ranking-title">??c nhi?u</div>
+ @Html.Partial("_TopFavoritesList", Model.TopMonth)
+ </div>
+ <div class="ranking-column col-md-4">
+ <div class="ranking-title">Th?nh hành</div>
+ @Html.Partial("_TopFavoritesList", Model.TopWeek)
+ </div>
+ <div class="ranking-column col-md-4">
+ <div class="ranking-title">?? c?</div>
+ @Html.Partial("_TopFavoritesList", Model.TopDay)
+ </div>
+ </div>
+</div>

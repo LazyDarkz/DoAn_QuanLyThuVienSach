@@ -1,0 +1,782 @@
+﻿@model DoAn_QuanLyThuVienSach.ViewModel.BookViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = Model.Book.BookId == 0 ? "Thêm sách mới" : "Chỉnh sửa sách";
+}
+
+<style>
+    /* Style chung cho Select2 container để khớp với input của Tailwind */
+    .select2-container .select2-selection {
+        border: 1px solid #d1d5db; /* Giống border-gray-300 */
+        border-radius: 0.375rem; /* Giống rounded-md */
+        height: 42px; /* Đồng bộ chiều cao với input (p-2 + border) */
+    }
+
+    /* Căn giữa text theo chiều dọc cho ô chọn đơn (Nhà xuất bản) */
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        line-height: 40px; /* Căn giữa trong box 42px */
+        padding-left: 0.75rem;
+    }
+
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 40px;
+    }
+
+    /* Style cho ô chọn đa lựa chọn (Thể loại) */
+    .select2-container--default .select2-selection--multiple {
+        min-height: 42px; /* Dùng min-height để nó có thể giãn ra */
+        padding: 0.2rem; /* Tinh chỉnh padding cho các tag */
+    }
+
+    /* Hiệu ứng focus (viền xanh) cho đồng bộ */
+    .select2-container--default.select2-container--focus .select2-selection {
+        border-color: #4f46e5; /* Màu primary của bạn */
+        box-shadow: 0 0 0 1px #4f46e5;
+    }
+</style>
+
+<div class="bg-white p-6 rounded-xl shadow-lg">
+    <form method="post" asp-action="UpsertBook" enctype="multipart/form-data">
+        <input type="hidden" asp-for="Book.BookId" />
+        <input type="hidden" asp-for="Book.CoverImage" />
+        <input type="hidden" asp-for="Book.PdfFilePath" />
+
+        <div class="space-y-4">
+            <div>
+                <label asp-for="Book.Title" class="block text-sm font-medium text-gray-700">Tiêu đề</label>
+                <input asp-for="Book.Title" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2" />
+                <span asp-validation-for="Book.Title" class="text-red-500 text-sm"></span>
+            </div>
+            <div>
+                <label asp-for="Book.PublicationYear" class="block text-sm font-medium text-gray-700">Năm xuất bản</label>
+                <input asp-for="Book.PublicationYear" type="number" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2" />
+            </div>
+            <div>
+                <label asp-for="CoverImageFile" class="block text-sm font-medium text-gray-700">Ảnh bìa</label>
+                <input asp-for="CoverImageFile" type="file" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+            </div>
+            <div>
+                <label asp-for="PdfFile" class="block text-sm font-medium text-gray-700">File PDF</label>
+                <div class="mt-1 flex items-center space-x-2">
+                    <input id="pdfFileInput" asp-for="PdfFile" type="file" accept="application/pdf" class="flex-1 text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100" />
+                    <button type="button" id="scanPdfBtn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md text-sm font-medium disabled:bg-gray-400 disabled:cursor-not-allowed">
+                        <i class="fas fa-search mr-1"></i> Quét bằng Logic
+                    </button>
+                    <button type="button" id="scanPdfOcrBtn" class="bg-purple-500 hover:bg-purple-600 text-white py-2 px-4 rounded-md text-sm font-medium disabled:bg-gray-400 disabled:cursor-not-allowed">
+                        <i class="fas fa-eye mr-1"></i> Quét bằng OCR
+                    </button>
+                </div>
+                <span asp-validation-for="PdfFile" class="text-red-500 text-sm"></span>
+                <div id="scanStatus" class="mt-2 hidden"></div>
+                @if (!string.IsNullOrEmpty(Model.ExistingPdfPath))
+                {
+                    <p class="mt-2 text-sm text-gray-600">
+                        <i class="fas fa-file-pdf text-red-500 mr-1"></i>
+                        <a href="@Model.ExistingPdfPath" target="_blank" class="text-indigo-600 hover:underline">Tải PDF hiện tại</a>
+                    </p>
+                }
+            </div>
+            <div>
+                <label asp-for="Book.Description" class="block text-sm font-medium text-gray-700">Mô tả</label>
+                <textarea asp-for="Book.Description" rows="4" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"></textarea>
+            </div>
+            <div>
+                <label asp-for="PublisherName" class="block text-sm font-medium text-gray-700">Nhà xuất bản</label>
+                <select id="publisherSelect" asp-for="PublisherName" asp-items="@Model.AllPublishers" class="mt-1 block w-full">
+                    <option value="">-- Chọn hoặc nhập NXB mới --</option>
+                </select>
+                <span asp-validation-for="PublisherName" class="text-red-500 text-sm"></span>
+            </div>
+
+            <div>
+                <label asp-for="CategoryNames" class="block text-sm font-medium text-gray-700">Thể loại</label>
+                <select id="categorySelect" asp-for="CategoryNames" asp-items="@Model.AllCategories" class="mt-1 block w-full" multiple="multiple">
+                    <option value="">-- Chọn hoặc nhập thể loại mới --</option>
+                </select>
+                <span asp-validation-for="CategoryNames" class="text-red-500 text-sm"></span>
+            </div>
+            <div>
+                <label asp-for="AuthorNames" class="block text-sm font-medium text-gray-700">Tác giả</label>
+                <select id="authorSelect" asp-for="AuthorNames" asp-items="@Model.AllAuthors" class="mt-1 block w-full" multiple="multiple">
+                    <option value="">-- Chọn hoặc nhập tác giả mới --</option>
+                </select>
+                <span asp-validation-for="AuthorNames" class="text-red-500 text-sm"></span>
+            </div>
+        </div>
+
+
+        <div class="pt-4 mt-4 flex items-center space-x-4">
+            <button type="submit" class="bg-primary text-white py-2 px-4 rounded-md">Lưu</button>
+            <a asp-action="Index" asp-route-module="book" class="bg-gray-200 text-gray-700 py-2 px-4 rounded-md">Hủy</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            // Cấu hình cho ô chọn Nhà xuất bản
+            $('#publisherSelect').select2({
+                tags: true, // Cho phép người dùng nhập giá trị mới
+                placeholder: 'Chọn hoặc nhập NXB mới',
+                tokenSeparators: [',', ' ']
+            });
+
+            // Cấu hình cho ô chọn Thể loại (chọn nhiều)
+            var categorySelect = $('#categorySelect').select2({
+                tags: true, // Cho phép người dùng nhập giá trị mới
+                placeholder: 'Chọn hoặc nhập các thể loại mới',
+                tokenSeparators: [',']
+            });
+
+            $('#authorSelect').select2({
+                tags: true,
+                placeholder: 'Chọn hoặc nhập tác giả',
+                tokenSeparators: [',']
+            });
+
+            // Xử lý nút quét PDF bằng Logic (text extraction)
+            $('#scanPdfBtn').on('click', function() {
+                var fileInput = document.getElementById('pdfFileInput');
+                var file = fileInput.files[0];
+
+                if (!file) {
+                    showScanStatus('Vui lòng chọn file PDF trước khi quét.', 'error');
+                    return;
+                }
+
+                if (file.type !== 'application/pdf') {
+                    showScanStatus('File phải có định dạng PDF.', 'error');
+                    return;
+                }
+
+                // Disable cả 2 nút và hiển thị loading
+                var btn = $(this);
+                var ocrBtn = $('#scanPdfOcrBtn');
+                btn.prop('disabled', true);
+                ocrBtn.prop('disabled', true);
+                btn.html('<i class="fas fa-spinner fa-spin mr-1"></i> Đang quét...');
+                showScanStatus('Đang quét PDF bằng logic và phân tích nội dung...', 'info', true);
+
+                // Tạo FormData để gửi file
+                var formData = new FormData();
+                formData.append('pdfFile', file);
+
+                // Gửi request đến API
+                $.ajax({
+                    url: '@Url.Action("ScanPdfForCategories", "Admin")',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(response) {
+                        if (response.success) {
+                            var categories = response.suggestedCategories || [];
+                            var newCategories = response.newCategoriesCreated || [];
+                            var messageParts = [];
+
+                            // Tự động điền tiêu đề
+                            if (response.title && response.title.trim() !== '') {
+                                $('#Book_Title').val(response.title);
+                                messageParts.push('Tiêu đề: ' + response.title);
+                            } else if (response.previewText && response.previewText.trim() !== '') {
+                                // Fallback: lấy dòng đầu tiên trong phần previewText
+                                var firstLine = response.previewText.split(/\r?\n/).find(function (l) {
+                                    return l.trim().length > 10;
+                                });
+                                if (firstLine) {
+                                    $('#Book_Title').val(firstLine.trim());
+                                    messageParts.push('Tiêu đề (suy đoán): ' + firstLine.trim());
+                                }
+                            }
+
+                            // Tự động điền tác giả
+                            if (response.author && response.author.trim() !== '') {
+                                var authorSelect = $('#authorSelect');
+                                var currentAuthors = authorSelect.val() || [];
+                                if (currentAuthors.indexOf(response.author) === -1) {
+                                    currentAuthors.push(response.author);
+                                    authorSelect.val(currentAuthors).trigger('change');
+                                }
+                                if (response.authorCreated) {
+                                    messageParts.push('Tác giả: ' + response.author + ' (đã tạo mới)');
+                                } else {
+                                    messageParts.push('Tác giả: ' + response.author);
+                                }
+                            }
+
+                            // Tự động điền nhà xuất bản
+                            if (response.publisher && response.publisher.trim() !== '') {
+                                var publisherSelect = $('#publisherSelect');
+                                // Kiểm tra xem nhà xuất bản đã có trong danh sách chưa
+                                var publisherExists = false;
+                                publisherSelect.find('option').each(function() {
+                                    if ($(this).val() === response.publisher) {
+                                        publisherExists = true;
+                                        return false;
+                                    }
+                                });
+                                
+                                if (!publisherExists) {
+                                    // Thêm option mới
+                                    var newOption = new Option(response.publisher, response.publisher, true, true);
+                                    publisherSelect.append(newOption).trigger('change');
+                                } else {
+                                    publisherSelect.val(response.publisher).trigger('change');
+                                }
+                                
+                                if (response.publisherCreated) {
+                                    messageParts.push('NXB: ' + response.publisher + ' (đã tạo mới)');
+                                } else {
+                                    messageParts.push('NXB: ' + response.publisher);
+                                }
+                            }
+
+                            // Tự động điền năm xuất bản
+                            if (response.publicationYear && response.publicationYear > 0) {
+                                $('#Book_PublicationYear').val(response.publicationYear);
+                                messageParts.push('Năm: ' + response.publicationYear);
+                            }
+
+                            // Xử lý thể loại
+                            if (categories.length > 0) {
+                                // Lấy các thể loại hiện tại đã chọn
+                                var currentValues = categorySelect.val() || [];
+
+                                // Thêm các thể loại đề xuất (không trùng lặp)
+                                categories.forEach(function(category) {
+                                    if (currentValues.indexOf(category) === -1) {
+                                        currentValues.push(category);
+                                    }
+                                });
+
+                                // Cập nhật select2
+                                categorySelect.val(currentValues).trigger('change');
+
+                                // Tải lại danh sách thể loại từ server nếu có thể loại mới được tạo
+                                if (newCategories.length > 0) {
+                                    // Tải lại danh sách thể loại qua AJAX
+                                    $.get('@Url.Action("GetCategoriesJson", "Admin")', function(categoryList) {
+                                        // Xóa các option cũ (trừ option placeholder)
+                                        categorySelect.find('option').not(':first').remove();
+                                        
+                                        // Thêm các thể loại mới
+                                        categoryList.forEach(function(category) {
+                                            var option = new Option(category.text, category.value, false, false);
+                                            categorySelect.append(option);
+                                        });
+                                        
+                                        // Khôi phục các giá trị đã chọn
+                                        categorySelect.val(currentValues).trigger('change');
+                                        
+                                        messageParts.push('Thể loại: ' + categories.join(', ') + (newCategories.length > 0 ? ' (đã tạo mới: ' + newCategories.join(', ') + ')' : ''));
+                                        showScanStatus(messageParts.join('<br>'), 'success');
+                                    });
+                                } else {
+                                    messageParts.push('Thể loại: ' + categories.join(', '));
+                                    showScanStatus(messageParts.join('<br>'), 'success');
+                                }
+                            } else {
+                                if (messageParts.length > 0) {
+                                    showScanStatus(messageParts.join('<br>'), 'success');
+                                } else {
+                                    showScanStatus('Không tìm thấy thể loại phù hợp trong PDF.', 'warning');
+                                }
+                            }
+
+                            // Tải lại danh sách tác giả nếu có tác giả mới được tạo
+                            if (response.authorCreated) {
+                                $.get('@Url.Action("GetAuthorsJson", "Admin")', function(authorList) {
+                                    var authorSelect = $('#authorSelect');
+                                    authorSelect.find('option').not(':first').remove();
+                                    authorList.forEach(function(author) {
+                                        var option = new Option(author.text, author.value, false, false);
+                                        authorSelect.append(option);
+                                    });
+                                    var currentAuthors = authorSelect.val() || [];
+                                    if (response.author && currentAuthors.indexOf(response.author) === -1) {
+                                        currentAuthors.push(response.author);
+                                    }
+                                    authorSelect.val(currentAuthors).trigger('change');
+                                });
+                            }
+
+                            // Tải lại danh sách nhà xuất bản nếu có NXB mới được tạo
+                            if (response.publisherCreated) {
+                                $.get('@Url.Action("GetPublishersJson", "Admin")', function(publisherList) {
+                                    var publisherSelect = $('#publisherSelect');
+                                    publisherSelect.find('option').not(':first').remove();
+                                    publisherList.forEach(function(publisher) {
+                                        var option = new Option(publisher.text, publisher.value, false, false);
+                                        publisherSelect.append(option);
+                                    });
+                                    if (response.publisher) {
+                                        publisherSelect.val(response.publisher).trigger('change');
+                                    }
+                                });
+                            }
+                        } else {
+                            showScanStatus('Có lỗi xảy ra khi quét PDF.', 'error');
+                        }
+                    },
+                    error: function(xhr) {
+                        var errorMsg = 'Lỗi khi quét PDF.';
+                        if (xhr.responseJSON && xhr.responseJSON.error) {
+                            errorMsg = xhr.responseJSON.error;
+                        }
+                        showScanStatus(errorMsg, 'error');
+                    },
+                    complete: function() {
+                        // Enable lại cả 2 nút
+                        btn.prop('disabled', false);
+                        ocrBtn.prop('disabled', false);
+                        btn.html('<i class="fas fa-search mr-1"></i> Quét bằng Logic');
+                    }
+                });
+            });
+
+            // Xử lý nút quét PDF bằng OCR
+            $('#scanPdfOcrBtn').on('click', function() {
+                var fileInput = document.getElementById('pdfFileInput');
+                var file = fileInput.files[0];
+
+                if (!file) {
+                    showScanStatus('Vui lòng chọn file PDF trước khi quét.', 'error');
+                    return;
+                }
+
+                if (file.type !== 'application/pdf') {
+                    showScanStatus('File phải có định dạng PDF.', 'error');
+                    return;
+                }
+
+                // Disable cả 2 nút và hiển thị loading
+                var btn = $(this);
+                var logicBtn = $('#scanPdfBtn');
+                btn.prop('disabled', true);
+                logicBtn.prop('disabled', true);
+                btn.html('<i class="fas fa-spinner fa-spin mr-1"></i> Đang OCR...');
+                
+                // Hiển thị loading và KHÔNG tự động ẩn (để người dùng thấy đang xử lý)
+                // Đảm bảo status div hiển thị đúng cách
+                var statusDiv = $('#scanStatus');
+                statusDiv.removeClass('hidden');
+                statusDiv.show();
+                
+                showScanStatus('<div style="text-align: center; padding: 20px;"><i class="fas fa-spinner fa-spin fa-2x" style="margin-bottom: 10px;"></i><br><strong>Đang quét PDF bằng OCR...</strong><br><small>Có thể mất vài phút tùy vào kích thước file. Vui lòng đợi...</small></div>', 'info', false);
+                
+                // Đảm bảo không scroll quá nhiều - chỉ scroll nhẹ để thấy loading
+                setTimeout(function() {
+                    var statusTop = statusDiv.offset().top;
+                    var currentScroll = $(window).scrollTop();
+                    var headerHeight = 80;
+                    
+                    // Chỉ scroll nếu status box bị che khuất hoàn toàn
+                    if (statusTop < currentScroll + headerHeight) {
+                        $('html, body').animate({
+                            scrollTop: Math.max(0, statusTop - headerHeight - 10)
+                        }, 200);
+                    }
+                }, 200);
+
+                // Tạo FormData để gửi file
+                var formData = new FormData();
+                formData.append('pdfFile', file);
+
+                // Gửi request đến API OCR
+                $.ajax({
+                    url: '@Url.Action("ScanPdfWithOcr", "Admin")',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(response) {
+                        console.log('OCR Response:', response); // Debug log
+                        
+                        if (response && response.success === true) {
+                            var messageParts = [];
+                            messageParts.push('<div style="margin-bottom: 10px;"><strong style="color: #059669; font-size: 1.1em;">✓ Quét OCR hoàn tất!</strong></div>');
+                            
+                            // Kiểm tra xem có text được OCR không
+                            var hasText = response.previewText && response.previewText.trim() !== '';
+                            var textLength = response.textLength || 0;
+                            
+                            if (!hasText || textLength === 0) {
+                                messageParts.push('<div style="color: #dc2626; margin-bottom: 10px;">⚠ Không thể đọc được text từ PDF. Có thể PDF là file scanned với chất lượng thấp.</div>');
+                            } else {
+                                messageParts.push('<div style="color: #059669; margin-bottom: 10px;">✓ Đã OCR được ' + textLength + ' ký tự.</div>');
+                            }
+                            
+                            messageParts.push('<div style="margin-bottom: 15px; padding: 10px; background: #f3f4f6; border-radius: 6px;">');
+                            messageParts.push('<strong>Thông tin đề xuất:</strong>');
+                            
+                            // Lưu metadata để có thể điền sau
+                            var ocrMetadata = {
+                                title: '',
+                                author: '',
+                                publisher: '',
+                                publicationYear: null,
+                                categories: [],
+                                description: ''
+                            };
+                            
+                            // Hiển thị metadata và lưu để điền
+                            var hasMetadata = false;
+                            if (response.metadata) {
+                                var meta = response.metadata;
+                                if (meta.title && meta.title.trim() !== '') {
+                                    ocrMetadata.title = meta.title.trim();
+                                    messageParts.push('<br>📖 <strong>Tiêu đề:</strong> ' + escapeHtml(ocrMetadata.title));
+                                    hasMetadata = true;
+                                }
+                                if (meta.author && meta.author.trim() !== '') {
+                                    ocrMetadata.author = meta.author.trim();
+                                    messageParts.push('<br>✍️ <strong>Tác giả:</strong> ' + escapeHtml(ocrMetadata.author));
+                                    hasMetadata = true;
+                                }
+                                if (meta.publisher && meta.publisher.trim() !== '') {
+                                    ocrMetadata.publisher = meta.publisher.trim();
+                                    messageParts.push('<br>🏢 <strong>NXB:</strong> ' + escapeHtml(ocrMetadata.publisher));
+                                    hasMetadata = true;
+                                }
+                                if (meta.publicationYear && meta.publicationYear > 0) {
+                                    ocrMetadata.publicationYear = meta.publicationYear;
+                                    messageParts.push('<br>📅 <strong>Năm:</strong> ' + ocrMetadata.publicationYear);
+                                    hasMetadata = true;
+                                }
+                            }
+
+                            // Hiển thị thể loại đề xuất và lưu
+                            var categories = response.suggestedCategories || [];
+                            var newCategories = response.newCategories || [];
+                            if (categories.length > 0 || newCategories.length > 0) {
+                                ocrMetadata.categories = categories.concat(newCategories);
+                                messageParts.push('<br>🏷️ <strong>Thể loại:</strong> ' + escapeHtml(ocrMetadata.categories.join(', ')));
+                                hasMetadata = true;
+                            }
+                            
+                            if (!hasMetadata) {
+                                messageParts.push('<br><em style="color: #6b7280;">Không tìm thấy metadata trong PDF.</em>');
+                            }
+                            
+                            // Thêm nút để điền thông tin vào form
+                            if (hasMetadata || (ocrMetadata.description && ocrMetadata.description.trim() !== '')) {
+                                messageParts.push('<br><br><div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px;">');
+                                messageParts.push('<button type="button" id="fillOcrDataBtn" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded-md text-sm font-medium" style="cursor: pointer; border: none;">');
+                                messageParts.push('<i class="fas fa-magic mr-1"></i> Điền thông tin vào form');
+                                messageParts.push('</button>');
+                                messageParts.push('<button type="button" id="fillOcrTitleOnlyBtn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md text-sm font-medium" style="cursor: pointer; border: none;">');
+                                messageParts.push('<i class="fas fa-heading mr-1"></i> Chỉ điền Tiêu đề');
+                                messageParts.push('</button>');
+                                if (ocrMetadata.description && ocrMetadata.description.trim() !== '') {
+                                    messageParts.push('<button type="button" id="fillOcrDescriptionBtn" class="bg-purple-500 hover:bg-purple-600 text-white py-2 px-4 rounded-md text-sm font-medium" style="cursor: pointer; border: none;">');
+                                    messageParts.push('<i class="fas fa-align-left mr-1"></i> Điền Mô tả');
+                                    messageParts.push('</button>');
+                                }
+                                messageParts.push('</div>');
+                            }
+                            
+                            messageParts.push('</div>');
+
+                            // Lưu mô tả nếu có
+                            if (response.description && response.description.trim() !== '') {
+                                ocrMetadata.description = response.description.trim();
+                            }
+
+                            // Hiển thị preview text
+                            if (hasText) {
+                                var preview = response.previewText.length > 300 
+                                    ? response.previewText.substring(0, 300) + '...' 
+                                    : response.previewText;
+                                messageParts.push('<div style="margin-top: 10px; padding: 10px; background: #fef3c7; border-left: 4px solid #f59e0b; border-radius: 4px; max-width: 100%; overflow-x: auto;">');
+                                messageParts.push('<strong>Nội dung đã OCR (preview):</strong><br>');
+                                messageParts.push('<div style="margin-top: 5px; font-size: 0.9em; max-height: 150px; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;">' + escapeHtml(preview) + '</div>');
+                                messageParts.push('</div>');
+                            }
+
+                            // Hiển thị và KHÔNG tự động ẩn (autoHide = false)
+                            showScanStatus(messageParts.join(''), 'success', false);
+                            
+                            // Lưu metadata vào biến global để có thể điền sau
+                            window.ocrMetadata = ocrMetadata;
+                            
+                            // Xử lý nút điền thông tin - sử dụng event delegation
+                            if (hasMetadata || (ocrMetadata.description && ocrMetadata.description.trim() !== '')) {
+                                // Xóa event handlers cũ nếu có
+                                $(document).off('click', '#fillOcrDataBtn');
+                                $(document).off('click', '#fillOcrTitleOnlyBtn');
+                                $(document).off('click', '#fillOcrDescriptionBtn');
+                                
+                                // Bind event handlers mới
+                                $(document).on('click', '#fillOcrDataBtn', function(e) {
+                                    e.preventDefault();
+                                    fillOcrDataToForm(ocrMetadata);
+                                });
+                                
+                                $(document).on('click', '#fillOcrTitleOnlyBtn', function(e) {
+                                    e.preventDefault();
+                                    if (ocrMetadata.title) {
+                                        $('#Book_Title').val(ocrMetadata.title);
+                                        showScanStatus('✓ Đã điền tiêu đề vào form.', 'success', false);
+                                    }
+                                });
+                                
+                                $(document).on('click', '#fillOcrDescriptionBtn', function(e) {
+                                    e.preventDefault();
+                                    if (ocrMetadata.description && ocrMetadata.description.trim() !== '') {
+                                        $('#Book_Description').val(ocrMetadata.description);
+                                        showScanStatus('✓ Đã điền mô tả vào form.', 'success', false);
+                                    }
+                                });
+                            }
+                        } else {
+                            var errorMsg = response && response.error 
+                                ? response.error 
+                                : 'Có lỗi xảy ra khi quét PDF bằng OCR.';
+                            if (response && response.innerError) {
+                                errorMsg += '<br><small>Chi tiết: ' + escapeHtml(response.innerError) + '</small>';
+                            }
+                            showScanStatus(errorMsg, 'error');
+                        }
+                    },
+                    error: function(xhr, status, error) {
+                        console.error('OCR Error:', xhr, status, error); // Debug log
+                        var errorMsg = 'Lỗi khi quét PDF bằng OCR.';
+                        if (xhr.responseJSON) {
+                            if (xhr.responseJSON.error) {
+                                errorMsg = xhr.responseJSON.error;
+                            }
+                            if (xhr.responseJSON.innerError) {
+                                errorMsg += '<br><small>Chi tiết: ' + escapeHtml(xhr.responseJSON.innerError) + '</small>';
+                            }
+                        } else if (xhr.responseText) {
+                            errorMsg += '<br><small>Response: ' + escapeHtml(xhr.responseText.substring(0, 200)) + '</small>';
+                        }
+                        showScanStatus(errorMsg, 'error');
+                    },
+                    complete: function() {
+                        // Enable lại cả 2 nút
+                        btn.prop('disabled', false);
+                        logicBtn.prop('disabled', false);
+                        btn.html('<i class="fas fa-eye mr-1"></i> Quét bằng OCR');
+                    }
+                });
+            });
+
+            function escapeHtml(text) {
+                if (!text) return '';
+                var map = {
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#039;'
+                };
+                return text.toString().replace(/[&<>"']/g, function(m) { return map[m]; });
+            }
+
+            // Hàm điền thông tin OCR vào form
+            function fillOcrDataToForm(metadata) {
+                if (!metadata) {
+                    showScanStatus('Không có dữ liệu để điền.', 'error');
+                    return;
+                }
+                
+                var filledCount = 0;
+                var filledFields = [];
+                
+                try {
+                    // Điền tiêu đề
+                    if (metadata.title && metadata.title.trim() !== '') {
+                        $('#Book_Title').val(metadata.title);
+                        filledCount++;
+                        filledFields.push('Tiêu đề');
+                    }
+                    
+                    // Điền năm xuất bản
+                    if (metadata.publicationYear && metadata.publicationYear > 0) {
+                        $('#Book_PublicationYear').val(metadata.publicationYear);
+                        filledCount++;
+                        filledFields.push('Năm xuất bản');
+                    }
+
+                    // Điền tác giả
+                    if (metadata.author && metadata.author.trim() !== '') {
+                        var authorSelect = $('#authorSelect');
+                        var currentAuthors = authorSelect.val() || [];
+
+                        if (!Array.isArray(currentAuthors)) {
+                            currentAuthors = [];
+                        }
+
+                        // Check if author already exists in the current selection
+                        if (currentAuthors.indexOf(metadata.author) === -1) {
+                            // Add the author to the current selection
+                            currentAuthors.push(metadata.author);
+
+                            // Update the select2 with the new value
+                            authorSelect.val(currentAuthors).trigger('change');
+
+                            // Add the option to the select if it doesn't exist
+                            if (authorSelect.find('option[value="' + metadata.author + '"]').length === 0) {
+                                var newOption = new Option(metadata.author, metadata.author, true, true);
+                                authorSelect.append(newOption).trigger('change');
+                            }
+
+                            filledCount++;
+                            filledFields.push('Tác giả');
+                        }
+                    }
+                    
+                    // Điền nhà xuất bản
+                    if (metadata.publisher && metadata.publisher.trim() !== '') {
+                        var publisherSelect = $('#publisherSelect');
+                        // Kiểm tra xem nhà xuất bản đã có trong danh sách chưa
+                        var publisherExists = false;
+                        publisherSelect.find('option').each(function() {
+                            if ($(this).val() === metadata.publisher) {
+                                publisherExists = true;
+                                return false;
+                            }
+                        });
+                        
+                        if (!publisherExists) {
+                            // Thêm option mới cho Select2
+                            var newOption = new Option(metadata.publisher, metadata.publisher, true, true);
+                            publisherSelect.append(newOption).trigger('change');
+                        } else {
+                            publisherSelect.val(metadata.publisher).trigger('change');
+                        }
+                        filledCount++;
+                        filledFields.push('Nhà xuất bản');
+                    }
+                    
+                    // Điền thể loại
+                    if (metadata.categories && Array.isArray(metadata.categories) && metadata.categories.length > 0) {
+                        var categorySelect = $('#categorySelect');
+                        var currentValues = categorySelect.val() || [];
+                        if (!Array.isArray(currentValues)) {
+                            currentValues = [];
+                        }
+                        
+                        // Thêm các thể loại không trùng lặp
+                        metadata.categories.forEach(function(category) {
+                            if (category && category.trim() !== '' && currentValues.indexOf(category) === -1) {
+                                currentValues.push(category);
+                            }
+                        });
+                        
+                        if (currentValues.length > 0) {
+                            categorySelect.val(currentValues).trigger('change');
+                            filledCount++;
+                            filledFields.push('Thể loại (' + currentValues.length + ')');
+                        }
+                    }
+                    
+                    // Điền mô tả
+                    if (metadata.description && metadata.description.trim() !== '') {
+                        $('#Book_Description').val(metadata.description);
+                        filledCount++;
+                        filledFields.push('Mô tả');
+                    }
+                    
+                    // Hiển thị thông báo (không tự động ẩn để người dùng thấy rõ)
+                    if (filledCount > 0) {
+                        var message = '✓ Đã điền ' + filledCount + ' trường thông tin vào form:<br>';
+                        message += '<ul style="margin: 5px 0; padding-left: 20px;">';
+                        filledFields.forEach(function(field) {
+                            message += '<li>' + field + '</li>';
+                        });
+                        message += '</ul>';
+                        showScanStatus(message, 'success', false);
+                    } else {
+                        showScanStatus('Không có thông tin nào để điền.', 'warning', false);
+                    }
+                } catch (error) {
+                    console.error('Error filling OCR data:', error);
+                    showScanStatus('Có lỗi khi điền thông tin: ' + error.message, 'error');
+                }
+            }
+
+            // Biến để lưu timeout ID, cho phép hủy timeout nếu cần
+            var scanStatusTimeout = null;
+
+            function showScanStatus(message, type, autoHide) {
+                var statusDiv = $('#scanStatus');
+                statusDiv.removeClass('hidden');
+                statusDiv.show(); // Đảm bảo hiển thị
+                
+                // Hủy timeout cũ nếu có
+                if (scanStatusTimeout) {
+                    clearTimeout(scanStatusTimeout);
+                    scanStatusTimeout = null;
+                }
+                
+                var icon = '';
+                var bgColor = '';
+                var textColor = '';
+
+                switch(type) {
+                    case 'success':
+                        icon = '<i class="fas fa-check-circle mr-1"></i>';
+                        bgColor = 'bg-green-50';
+                        textColor = 'text-green-800';
+                        break;
+                    case 'error':
+                        icon = '<i class="fas fa-exclamation-circle mr-1"></i>';
+                        bgColor = 'bg-red-50';
+                        textColor = 'text-red-800';
+                        break;
+                    case 'warning':
+                        icon = '<i class="fas fa-exclamation-triangle mr-1"></i>';
+                        bgColor = 'bg-yellow-50';
+                        textColor = 'text-yellow-800';
+                        break;
+                    default:
+                        icon = '<i class="fas fa-info-circle mr-1"></i>';
+                        bgColor = 'bg-blue-50';
+                        textColor = 'text-blue-800';
+                }
+
+                // Thêm nút đóng cho các thông báo quan trọng (OCR success)
+                var closeButton = '';
+                if (type === 'success' && (autoHide === false || message.indexOf('Quét OCR hoàn tất') !== -1)) {
+                    closeButton = '<button type="button" onclick="$(\'#scanStatus\').fadeOut(function(){$(this).addClass(\'hidden\')});" style="float: right; background: none; border: none; color: ' + textColor + '; font-size: 1.2em; cursor: pointer; padding: 0 5px; margin-left: 10px;" title="Đóng"><i class="fas fa-times"></i></button>';
+                }
+
+                statusDiv.html('<div class="' + bgColor + ' ' + textColor + ' p-4 rounded-md text-sm" style="max-width: 100%; position: relative; word-wrap: break-word; overflow-wrap: break-word;">' + closeButton + icon + '<div style="display: inline-block; width: calc(100% - 50px); word-wrap: break-word; overflow-wrap: break-word;">' + message + '</div></div>');
+
+                // Scroll đến phần status nhưng đảm bảo không làm mất header
+                // Chỉ scroll nếu status box không nằm trong viewport
+                    setTimeout(function() {
+                    var statusTop = statusDiv.offset().top;
+                    var windowTop = $(window).scrollTop();
+                    var windowHeight = $(window).height();
+                    var headerHeight = 80; // Chiều cao header ước tính
+                    
+                    // Chỉ scroll nếu status box nằm dưới viewport hoặc quá gần header
+                    if (statusTop < windowTop + headerHeight || statusTop > windowTop + windowHeight - 100) {
+                        // Scroll đến vị trí cách header một khoảng an toàn
+                        $('html, body').animate({
+                            scrollTop: Math.max(0, statusTop - headerHeight - 20)
+                        }, 300);
+                    }
+                }, 100);
+
+                // Chỉ tự động ẩn nếu autoHide !== false và không phải là lỗi
+                // Mặc định: OCR success không tự động ẩn, các loại khác tự động ẩn sau 30 giây
+                if (type !== 'error' && autoHide !== false) {
+                    // Nếu là OCR success, không tự động ẩn
+                    if (message.indexOf('Quét OCR hoàn tất') === -1) {
+                        scanStatusTimeout = setTimeout(function() {
+                        statusDiv.fadeOut(function() {
+                            statusDiv.addClass('hidden');
+                        });
+                        }, 30000); // 30 giây cho các thông báo khác
+                    }
+                    // Nếu là OCR success, không set timeout (giữ hiển thị)
+                }
+            }
+        });
+    </script>
+}

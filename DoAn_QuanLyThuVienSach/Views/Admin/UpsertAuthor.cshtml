@@ -1,0 +1,30 @@
+@model DoAn_QuanLyThuVienSach.Models.Author
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = Model.AuthorId == 0 ? "Thêm tác giả" : "Chỉnh sửa tác giả";
+}
+
+<div class="bg-white p-6 rounded-xl shadow-md max-w-xl">
+    <form asp-action="UpsertAuthor" method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="AuthorId" />
+
+        <div class="mb-4">
+            <label asp-for="Name" class="form-label">Tên tác giả</label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="text-danger"></span>
+        </div>
+
+        <div class="mb-4">
+            <label asp-for="Bio" class="form-label">Tiểu sử</label>
+            <textarea asp-for="Bio" class="form-control" rows="4"></textarea>
+            <span asp-validation-for="Bio" class="text-danger"></span>
+        </div>
+
+        <div class="d-flex gap-3">
+            <button type="submit" class="btn btn-primary">Lưu</button>
+            <a asp-action="Index" asp-route-module="author" class="btn btn-secondary">Quay lại</a>
+        </div>
+    </form>
+</div>
+

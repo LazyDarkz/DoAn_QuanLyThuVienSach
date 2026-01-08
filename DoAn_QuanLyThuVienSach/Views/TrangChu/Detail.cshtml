@@ -1,0 +1,433 @@
+﻿@model DoAn_QuanLyThuVienSach.ViewModel.BookDetailViewModel
+
+@{
+    ViewData["Title"] = Model.Book.Title;
+    var authors = Model.Book.BookAuthors.Select(ba => ba.Author.Name).ToList();
+    var authorsString = string.Join(", ", authors);
+    var primaryColorRgb = "93, 156, 236";
+    var categories = Model.Book.BookCategories.Select(bc => bc.Category.Name).ToList();
+    var categoriesString = string.Join(", ", categories);
+    var isLoggedIn = !string.IsNullOrEmpty(Context.Session.GetString("MemberId"));
+}
+
+<style>
+    :root {
+        --primary-color-rgb: @primaryColorRgb;
+    }
+    .review-item .fa-star,
+    .average-rating .fa-star {
+        color: #f5c518;
+    }
+</style>
+
+<div class="book-detail-container">
+    <div class="row">
+
+        <div class="col-md-4 text-center">
+            <div class="cover-image-box">
+                <img src="@Url.Content(Model.Book.CoverImage ?? "~/images/default_cover.png")"
+                     alt="Bìa sách @Model.Book.Title" class="book-cover-large skeleton-img"
+                     loading="lazy" onload="this.classList.add('is-loaded');" />
+            </div>
+
+            <div class="action-box mt-4 d-flex flex-column gap-2">
+                <a asp-controller="TrangChu" asp-action="Read" asp-route-id="@Model.Book.BookId" class="btn btn-outline-secondary btn-lg" id="readButton">
+                    <i class="fas fa-book-open"></i><span id="readButtonText"> Bắt đầu đọc</span>
+                </a>
+
+                @if (isLoggedIn)
+                {
+                    <form asp-controller="Favorite" asp-action="Toggle" method="post" class="w-100">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="bookId" value="@Model.Book.BookId" />
+                        <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+                        <button type="submit" class="btn btn-primary btn-lg w-100">
+                            <i class="fas fa-heart"></i>
+                            @(Model.HasFavorited ? " Bỏ yêu thích" : " Đánh dấu yêu thích")
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Login" class="btn btn-primary btn-lg">
+                        <i class="fas fa-heart"></i> Đăng nhập để đánh dấu yêu thích
+                    </a>
+                }
+
+                <p class="text-muted small mb-0">
+                    <i class="fas fa-heart text-danger"></i> @Model.FavoriteCount người đã đánh dấu yêu thích
+                </p>
+            </div>
+        </div>
+
+        <div class="col-md-8 book-info-content">
+            <h1 class="book-title-main">@Model.Book.Title</h1>
+
+            <p class="book-author-main">
+                <i class="fas fa-user-edit"></i>
+                Tác giả:
+                <span class="author-name">@authorsString</span>
+            </p>
+
+            <div class="detail-summary my-4">
+                <h4 class="info-heading">Tóm tắt nội dung</h4>
+                <p class="description-text">@Model.Book.Description</p>
+            </div>
+
+            @{
+                // Mục lục đơn giản: lấy các dòng mô tả có chứa từ khóa chương/mục
+                var tocLines = new List<string>();
+                if (!string.IsNullOrEmpty(Model.Book.Description))
+                {
+                    var allLines = Model.Book.Description.Split('\n');
+                    foreach (var line in allLines)
+                    {
+                        var trimmed = line.Trim();
+                        if (string.IsNullOrEmpty(trimmed)) continue;
+                        var lower = trimmed.ToLowerInvariant();
+                        if (lower.Contains("chương") || lower.Contains("chapter") || lower.StartsWith("phần "))
+                        {
+                            tocLines.Add(trimmed);
+                        }
+                    }
+                }
+            }
+
+            @if (tocLines.Any())
+            {
+                <div class="detail-toc my-4">
+                    <h4 class="info-heading">Mục lục (tự động nhận diện)</h4>
+                    <ul class="list-unstyled small">
+                        @foreach (var l in tocLines.Take(15))
+                        {
+                            <li><i class="fas fa-angle-right me-1 text-muted"></i>@l</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <div class="detail-metadata">
+                <h4 class="info-heading">Thông tin chi tiết</h4>
+                <ul class="list-unstyled metadata-list">
+                    <li>
+                        <i class="fas fa-calendar-alt"></i>
+                        Năm xuất bản: <strong>@Model.Book.PublicationYear</strong>
+                    </li>
+                    <li>
+                        <i class="fas fa-university"></i>
+                        Nhà xuất bản: <strong>@Model.Book.Publisher.Name</strong>
+                    </li>
+                    <li>
+                        <i class="fas fa-tags"></i>
+                        Thể loại: <strong>@categoriesString</strong>
+                    </li>
+                    <li>
+                        <i class="fas fa-clock"></i>
+                        Ngày đăng: <strong>@Model.Book.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</strong>
+                    </li>
+                </ul>
+            </div>
+
+        </div>
+    </div>
+
+    <hr class="mt-5 mb-4" />
+    <section class="review-section">
+        @if (TempData["ReviewSuccess"] != null)
+        {
+            <div class="alert alert-success">@TempData["ReviewSuccess"]</div>
+        }
+        @if (TempData["ReviewError"] != null)
+        {
+            <div class="alert alert-danger">@TempData["ReviewError"]</div>
+        }
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+            <h3 class="info-heading mb-0">Đánh giá &amp; Bình luận</h3>
+            <div class="d-flex align-items-center gap-4">
+                <div class="text-end">
+                    <div class="average-rating d-flex align-items-center gap-2 justify-content-end">
+                        <span class="fs-4 fw-semibold">@Model.AverageRating</span>
+                        <div class="text-warning">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                if (i <= Math.Round(Model.AverageRating))
+                                {
+                                    <i class="fas fa-star"></i>
+                                }
+                                else
+                                {
+                                    <i class="far fa-star"></i>
+                                }
+                            }
+                        </div>
+                    </div>
+                    <div class="text-muted small">(@Model.TotalReviews đánh giá)</div>
+                </div>
+
+                <form method="get" class="d-flex align-items-center gap-2">
+                    <input type="hidden" name="id" value="@Model.Book.BookId" />
+                    <label for="sortSelect" class="mb-0 text-muted small">Sắp xếp:</label>
+                    <select id="sortSelect" name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
+                        @if (Model.SortOption == "newest")
+                        {
+                            <option value="newest" selected>Mới nhất</option>
+                        }
+                        else
+                        {
+                            <option value="newest">Mới nhất</option>
+                        }
+                        @if (Model.SortOption == "oldest")
+                        {
+                            <option value="oldest" selected>Cũ nhất</option>
+                        }
+                        else
+                        {
+                            <option value="oldest">Cũ nhất</option>
+                        }
+                        @if (Model.SortOption == "likes")
+                        {
+                            <option value="likes" selected>Nhiều lượt thích</option>
+                        }
+                        else
+                        {
+                            <option value="likes">Nhiều lượt thích</option>
+                        }
+                    </select>
+                </form>
+            </div>
+        </div>
+
+        @if (Model.TotalReviews == 0)
+        {
+            <p class="text-center text-muted">Chưa có đánh giá nào cho cuốn sách này. Hãy là người đầu tiên!</p>
+        }
+        else
+        {
+            <!-- Tóm tắt nhanh 2 đánh giá tiêu biểu -->
+            <div class="mb-3">
+                <h5 class="mb-2">Một vài nhận xét tiêu biểu</h5>
+                @foreach (var shortReview in Model.Reviews.Take(2))
+                {
+                    <div class="border rounded p-2 mb-2 small">
+                        <strong>@shortReview.ReviewerName</strong>
+                        <span class="ms-1 text-warning">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                if (i <= shortReview.Rating)
+                                {
+                                    <i class="fas fa-star"></i>
+                                }
+                                else
+                                {
+                                    <i class="far fa-star"></i>
+                                }
+                            }
+                        </span>
+                        <div class="text-muted">
+                            @{
+                                var comment = shortReview.Comment ?? "";
+                                var display = comment.Length > 160 ? comment.Substring(0, 160) + "..." : comment;
+                            }
+                            @display
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="review-list">
+                @foreach (var review in Model.Reviews)
+                {
+                    <div class="review-item border rounded p-3 mb-3" id="review-@review.ReviewId">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>@review.ReviewerName</strong>
+                                <div class="text-warning">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        if (i <= review.Rating)
+                                        {
+                                            <i class="fas fa-star"></i>
+                                        }
+                                        else
+                                        {
+                                            <i class="far fa-star"></i>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                            <span class="text-muted small">
+                                @review.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                @if (review.UpdatedAt.HasValue)
+                                {
+                                    <span class="ms-2">(đã cập nhật)</span>
+                                }
+                            </span>
+                        </div>
+                        <p class="mt-2 mb-3">@review.Comment</p>
+
+                        <div class="d-flex flex-wrap gap-3 align-items-center text-sm">
+                            <form asp-controller="Review" asp-action="ToggleLike" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="reviewId" value="@review.ReviewId" />
+                                <input type="hidden" name="returnSort" value="@Model.SortOption" />
+                                <button type="submit" class="btn btn-link p-0 @(review.UserHasLiked ? "text-primary" : "text-secondary")">
+                                    <i class="@(review.UserHasLiked ? "fas" : "far") fa-thumbs-up me-1"></i>
+                                    @review.LikeCount lượt thích
+                                </button>
+                            </form>
+
+                            <span class="text-muted">@review.ReplyCount phản hồi</span>
+                        </div>
+
+                        @if (review.Replies.Any())
+                        {
+                            <div class="mt-3 ps-3 border-start border-2">
+                                @foreach (var reply in review.Replies)
+                                {
+                                    <div class="reply-item mb-2">
+                                        <strong>@reply.ReplierName</strong>
+                                        <span class="text-muted small"> • @reply.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                                        <p class="mb-1">@reply.Content</p>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        @if (isLoggedIn)
+                        {
+                            <form asp-controller="Review" asp-action="Reply" method="post" class="mt-3">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="ReviewId" value="@review.ReviewId" />
+                                <input type="hidden" name="returnSort" value="@Model.SortOption" />
+                                <textarea name="Content" class="form-control mb-2" rows="2" placeholder="Trả lời đánh giá này..."></textarea>
+                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                    <i class="fas fa-reply me-1"></i> Gửi phản hồi
+                                </button>
+                            </form>
+
+                            <details class="mt-3">
+                                <summary class="text-danger cursor-pointer">Báo cáo đánh giá</summary>
+                                <form asp-controller="Review" asp-action="Report" method="post" class="mt-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="ReviewId" value="@review.ReviewId" />
+                                    <input type="hidden" name="returnSort" value="@Model.SortOption" />
+                                    <textarea name="Reason" class="form-control mb-2" rows="2" placeholder="Mô tả lý do báo cáo (ví dụ: ngôn từ không phù hợp, spam, ...)"></textarea>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <i class="fas fa-flag me-1"></i> Gửi báo cáo
+                                    </button>
+                                </form>
+                            </details>
+                        }
+                        else
+                        {
+                            <p class="text-muted small mt-3">Vui lòng <a asp-controller="Account" asp-action="Login">đăng nhập</a> để tương tác với đánh giá.</p>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        <hr class="my-4" />
+
+        @if (Model.CanReview)
+        {
+            <div class="review-form bg-light p-4 rounded">
+                <h4 class="mb-3">@(Model.HasExistingReview ? "Cập nhật đánh giá của bạn" : "Viết đánh giá của bạn")</h4>
+                <form asp-controller="Review" asp-action="Create" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="BookId" value="@Model.Book.BookId" />
+
+                    <div class="mb-3">
+                        <label class="form-label" for="reviewRating">Đánh giá (1-5 sao)</label>
+                        <select id="reviewRating" name="Rating" class="form-select">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                if (i == Model.NewReview.Rating)
+                                {
+                                    <option value="@i" selected>@i sao</option>
+                                }
+                                else
+                                {
+                                    <option value="@i">@i sao</option>
+                                }
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="reviewComment">Nhận xét</label>
+                        <textarea id="reviewComment" name="Comment" class="form-control" rows="4" placeholder="Chia sẻ cảm nhận của bạn về cuốn sách...">@Model.NewReview.Comment</textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-paper-plane"></i> @(Model.HasExistingReview ? "Cập nhật đánh giá" : "Gửi đánh giá")
+                    </button>
+                </form>
+            </div>
+        }
+        else
+        {
+            <p class="text-center text-muted">
+                <a asp-controller="Account" asp-action="Login" class="text-decoration-underline">Đăng nhập</a> để chia sẻ đánh giá của bạn về cuốn sách này.
+            </p>
+        }
+    </section>
+
+    @if (Model.RelatedBooks.Any())
+    {
+        <hr class="mt-5 mb-4" />
+        <section class="related-books-section">
+            <h3 class="info-heading mb-3">Sách liên quan</h3>
+            <div class="row">
+                @foreach (var rb in Model.RelatedBooks)
+                {
+                    var rbAuthors = rb.BookAuthors.Select(ba => ba.Author.Name).ToList();
+                    var rbCategories = rb.BookCategories.Select(bc => bc.Category.Name).ToList();
+                    <div class="col-6 col-md-3 mb-3">
+                        <div class="card h-100 related-book-card">
+                            <a asp-controller="TrangChu" asp-action="Detail" asp-route-id="@rb.BookId">
+                                <img src="@Url.Content(rb.CoverImage ?? "~/images/default_cover.png")"
+                                     class="card-img-top" alt="@rb.Title" loading="lazy" />
+                            </a>
+                            <div class="card-body p-2">
+                                <h6 class="card-title text-truncate" title="@rb.Title">@rb.Title</h6>
+                                <div class="small text-muted text-truncate">
+                                    @string.Join(", ", rbAuthors)
+                                </div>
+                                <div class="small text-muted text-truncate">
+                                    @string.Join(", ", rbCategories)
+                                </div>
+                                <div class="small mt-1">
+                                    <span class="me-2"><i class="fas fa-eye"></i> @rb.ViewCount</span>
+                                    <span><i class="fas fa-heart text-danger"></i> @rb.Favorites.Count</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+<script>
+    (function () {
+        // Đọc bookmark từ localStorage để đổi text nút đọc
+        try {
+            var bookId = @Model.Book.BookId;
+            var key = 'reader_book_' + bookId;
+            var raw = localStorage.getItem(key);
+            if (!raw) return;
+            var data = JSON.parse(raw);
+            var text = ' Đọc tiếp';
+            if (typeof data.pageIndex === 'number') {
+                text = ' Đọc tiếp từ trang ' + (data.pageIndex + 1);
+            }
+            var span = document.getElementById('readButtonText');
+            if (span) {
+                span.textContent = text;
+            }
+        } catch { }
+    })();
+</script>

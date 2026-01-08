@@ -1,0 +1,31 @@
+@model List<DoAn_QuanLyThuVienSach.ViewModel.TopFavoriteItem>
+
+@if (Model == null || !Model.Any())
+{
+ <div class="text-muted">Không có d? li?u</div>
+}
+else
+{
+ var top = Model.First();
+ <div class="ranking-top-item">
+ <img src="@Url.Content(top.CoverImage ?? "~/images/default_cover.png")" alt="@top.Title" />
+ <div class="meta">
+ <div class="item-title">@top.Title</div>
+ <div class="item-sub">@top.FavoriteCount l??t yêu thích</div>
+ </div>
+ </div>
+ <div class="ranking-list">
+ @for (int i=0;i<Model.Count;i++)
+ {
+ if (i==0) { continue; }
+ var item = Model[i];
+ <div class="row-item d-flex align-items-center">
+ <div class="rank-num">@((i+1).ToString("00"))</div>
+ <div class="flex-grow-1 ms-2">
+ <div class="item-title">@item.Title</div>
+ <div class="item-sub">@item.FavoriteCount l??t</div>
+ </div>
+ </div>
+ }
+ </div>
+}

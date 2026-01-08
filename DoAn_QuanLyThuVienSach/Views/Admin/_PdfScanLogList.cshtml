@@ -1,0 +1,96 @@
+@model IEnumerable<DoAn_QuanLyThuVienSach.Models.PdfScanLog>
+
+<table class="table table-striped table-bordered align-middle">
+    <thead class="thead-dark">
+        <tr>
+            <th>#</th>
+            <th>File</th>
+            <th>Tiêu đề</th>
+            <th>Tác giả</th>
+            <th>NXB</th>
+            <th>Năm</th>
+            <th>Thể loại gợi ý</th>
+            <th>Đã xem</th>
+            <th>Thao tác</th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (!Model.Any())
+        {
+            <tr>
+                <td colspan="9" class="text-center text-muted">Chưa có log quét PDF nào.</td>
+            </tr>
+        }
+        else
+        {
+            int index = 1;
+            foreach (var item in Model)
+            {
+                <tr>
+                    <td>@index</td>
+                    <td>
+                        <div class="small fw-semibold">@item.FileName</div>
+                        <div class="text-muted small">@item.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                    </td>
+                    <td>
+                        <input form="form-@item.PdfScanLogId" name="Title" value="@item.Title" class="form-control form-control-sm" />
+                    </td>
+                    <td>
+                        <input form="form-@item.PdfScanLogId" name="Author" value="@item.Author" class="form-control form-control-sm" />
+                    </td>
+                    <td>
+                        <input form="form-@item.PdfScanLogId" name="Publisher" value="@item.Publisher" class="form-control form-control-sm" />
+                    </td>
+                    <td style="width:80px;">
+                        <input form="form-@item.PdfScanLogId" name="PublicationYear" value="@(item.PublicationYear?.ToString() ?? "")" class="form-control form-control-sm" />
+                    </td>
+                    <td>
+                        <textarea form="form-@item.PdfScanLogId" name="SuggestedCategories" rows="2" class="form-control form-control-sm">@item.SuggestedCategories</textarea>
+                        <details class="mt-1 small">
+                            <summary>Xem đoạn trích</summary>
+                            <div class="border rounded p-1 mt-1" style="max-height: 120px; overflow:auto;">
+                                @item.ExtractedTextPreview
+                            </div>
+                        </details>
+                    </td>
+                    <td class="text-center">
+                        @if (item.IsReviewed)
+                        {
+                            <span class="badge bg-success">Đã xem</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Chưa</span>
+                        }
+                    </td>
+                    <td>
+                        <form id="form-@item.PdfScanLogId" asp-controller="Admin" asp-action="UpdatePdfScanLog" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="PdfScanLogId" value="@item.PdfScanLogId" />
+                            <button type="submit" class="btn btn-sm btn-primary mb-1 w-100">
+                                <i class="fas fa-save"></i> Lưu
+                            </button>
+                        </form>
+                        <form asp-controller="Admin" asp-action="MarkPdfScanReviewed" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@item.PdfScanLogId" />
+                            <button type="submit" class="btn btn-sm btn-outline-success mb-1 w-100">
+                                <i class="fas fa-check"></i> Đánh dấu đã xem
+                            </button>
+                        </form>
+                        <form asp-controller="Admin" asp-action="DeletePdfScanLog" method="post" class="d-inline delete-form">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@item.PdfScanLogId" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger w-100">
+                                <i class="fas fa-trash"></i> Xóa
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                index++;
+            }
+        }
+    </tbody>
+</table>
+
+

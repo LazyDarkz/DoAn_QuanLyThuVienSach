@@ -1,0 +1,325 @@
+@model DoAn_QuanLyThuVienSach.ViewModel.BookReaderViewModel
+
+@{
+ Layout = "~/Views/Shared/_Layout.cshtml";
+ ViewData["Title"] = Model.Book.Title + " � &#272;&#7881;c truy&#7873;n";
+}
+
+<style>
+ .reader-container { margin-top:20px; }
+ .reader-controls { display: flex; flex-wrap: wrap; gap:10px; align-items: center; margin-bottom:12px; }
+ .reader-btn { padding:8px 14px; border-radius:6px; background: #28a745; color: white; border: none; cursor: pointer; font-size: 14px; }
+ .reader-btn.secondary { background:#e5e7eb; color:#111827; }
+ .reader-btn.secondary:hover { background:#d1d5db; }
+ .reader-btn:disabled { opacity:0.6; cursor: default; }
+ .reader-iframe { width:100%; height:80vh; border:1px solid #ddd; border-radius:6px; background:#000; }
+ .reader-text { 
+     background: #f6efe4; 
+     padding: 36px 48px; 
+     line-height: var(--reader-line-height,1.9); 
+     font-size: var(--reader-font-size,20px); 
+     border-radius:6px; 
+     color: #222; 
+ }
+ .reader-image { display: flex; justify-content: center; margin:16px 0; }
+ .reader-image img { max-width:100%; max-height:80vh; }
+ .reader-meta { margin-bottom:10px; color: #666; }
+ .reader-controls-group { display:flex; align-items:center; gap:6px; }
+ .reader-controls-label { font-size:13px; color:#555; }
+
+ /* Back button overrides */
+ .reader-back-btn {
+     padding:8px 14px;
+     border-radius:8px;
+ }
+</style>
+
+<div class="container reader-container" data-book-id="@Model.Book.BookId">
+    <h2>@Model.Book.Title</h2>
+    <div class="reader-meta">
+        @{
+            var authorNames = Model.Book.BookAuthors?.Select(ba => ba.Author.Name).ToList() ?? new List<string>();
+            var categoryNames = Model.Book.BookCategories?.Select(bc => bc.Category.Name).ToList() ?? new List<string>();
+        }
+        @if (authorNames.Any())
+        {
+            <span><strong>Tác giả:</strong> @string.Join(", ", authorNames)</span>
+        }
+        @if (categoryNames.Any())
+        {
+            <span class="ms-3"><strong>Thể loại:</strong> @string.Join(", ", categoryNames)</span>
+        }
+        <span class="ms-3"><strong>Năm XB:</strong> @(Model.Book.PublicationYear > 0 ? Model.Book.PublicationYear : 0)</span>
+    </div>
+ 
+@if (!string.IsNullOrEmpty(Model.PdfPath))
+ {
+<div class="reader-controls">
+    <a asp-controller="TrangChu" asp-action="Detail" asp-route-id="@Model.Book.BookId" class="btn btn-primary reader-back-btn">Quay lại</a>
+    <a href="@Model.PdfPath" target="_blank" class="btn btn-outline-primary">Mở File PDF trong trang mới</a>
+
+    <form asp-controller="Favorite" asp-action="Toggle" method="post" class="ms-2">
+        <input type="hidden" name="bookId" value="@Model.Book.BookId" />
+        <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+        <button type="submit" class="reader-btn secondary">
+            <i class="fas fa-heart"></i>
+            @(Model.IsFavorited ? "Bỏ yêu thích" : "Thêm yêu thích")
+        </button>
+    </form>
+
+    <div class="reader-controls-group ms-auto">
+        <button type="button" id="readerNightToggle" class="reader-btn secondary">
+            <i class="fas fa-moon"></i> Chế độ đêm
+        </button>
+    </div>
+</div>
+
+ <iframe class="reader-iframe" src="@Model.PdfPath" id="pdfFrame"></iframe>
+ <div id="pdfError" class="alert alert-warning mt-2 d-none">
+     Không thể tải file PDF (có thể do mất kết nối hoặc lỗi máy chủ).
+     <a href="@Model.PdfPath" class="alert-link" target="_blank">Nhấn vào đây để tải về</a>.
+ </div>
+ }
+ else if (Model.PageImages != null && Model.PageImages.Any())
+ {
+<div class="reader-controls">
+    <a asp-controller="TrangChu" asp-action="Detail" asp-route-id="@Model.Book.BookId" class="btn btn-primary reader-back-btn">Quay lại</a>
+    <button id="prevBtn" class="reader-btn" onclick="prevPage()">Trang trước</button>
+    <span id="pageInfo">1 / @Model.PageImages.Count</span>
+    <button id="nextBtn" class="reader-btn" onclick="nextPage()">Trang sau</button>
+
+    <form asp-controller="Favorite" asp-action="Toggle" method="post" class="ms-2">
+        <input type="hidden" name="bookId" value="@Model.Book.BookId" />
+        <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+        <button type="submit" class="reader-btn secondary">
+            <i class="fas fa-heart"></i>
+            @(Model.IsFavorited ? "Bỏ yêu thích" : "Thêm yêu thích")
+        </button>
+    </form>
+
+    <div class="reader-controls-group ms-auto">
+        <span class="reader-controls-label">Chế độ:</span>
+        <button type="button" id="readerNightToggle" class="reader-btn secondary">
+            <i class="fas fa-moon"></i>
+        </button>
+    </div>
+</div>
+
+ <div class="reader-image">
+ <img id="pageImage" src="@Model.PageImages[0]" alt="Trang1" />
+ </div>
+
+ <script>
+ const images = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PageImages));
+ let idx = 0;
+ function update() {
+     document.getElementById('pageImage').src = images[idx];
+     document.getElementById('pageInfo').innerText = (idx + 1) + ' / ' + images.length;
+     document.getElementById('prevBtn').disabled = idx === 0;
+     document.getElementById('nextBtn').disabled = idx === images.length - 1;
+ }
+ function prevPage() { if (idx > 0) { idx--; update(); } }
+ function nextPage() { if (idx < images.length - 1) { idx++; update(); } }
+ update();
+ </script>
+ }
+ else
+ {
+<div class="reader-controls">
+    <a asp-controller="TrangChu" asp-action="Detail" asp-route-id="@Model.Book.BookId" class="btn btn-primary reader-back-btn">Quay lại</a>
+
+    <form asp-controller="Favorite" asp-action="Toggle" method="post" class="ms-2">
+        <input type="hidden" name="bookId" value="@Model.Book.BookId" />
+        <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+        <button type="submit" class="reader-btn secondary">
+            <i class="fas fa-heart"></i>
+            @(Model.IsFavorited ? "Bỏ yêu thích" : "Thêm yêu thích")
+        </button>
+    </form>
+
+    <div class="reader-controls-group">
+        <span class="reader-controls-label">Cỡ chữ:</span>
+        <button type="button" class="reader-btn secondary" id="fontSmaller">A-</button>
+        <button type="button" class="reader-btn secondary" id="fontLarger">A+</button>
+    </div>
+    <div class="reader-controls-group">
+        <span class="reader-controls-label">Dòng:</span>
+        <button type="button" class="reader-btn secondary" id="lineTighter">-</button>
+        <button type="button" class="reader-btn secondary" id="lineLooser">+</button>
+    </div>
+    <div class="reader-controls-group ms-auto">
+        <button type="button" id="readerNightToggle" class="reader-btn secondary">
+            <i class="fas fa-moon"></i> Chế độ đêm
+        </button>
+    </div>
+</div>
+
+<div class="reader-text" id="readerContent">
+ @if (!string.IsNullOrEmpty(Model.Book.Description))
+ {
+ @foreach (var line in (Model.Book.Description ?? "").Split("\n"))
+ {
+ <p>@line</p>
+ }
+ }
+ else
+ {
+ <p>Nội dung chưa được cung cấp cho cuốn sách này.</p>
+ }
+</div>
+}
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const bookId = @Model.Book.BookId;
+            const bookmarkKey = 'reader_book_' + bookId;
+
+            // ===== Night mode: dùng chung với theme-dark trên body =====
+            function toggleNight() {
+                document.body.classList.toggle('theme-dark');
+            }
+
+            document.querySelectorAll('#readerNightToggle').forEach(btn => {
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    toggleNight();
+                });
+            });
+
+            // ===== Font size & line height cho chế độ text =====
+            const docEl = document.documentElement;
+            const FONT_KEY = 'reader_font';
+            const LINE_KEY = 'reader_line';
+
+            function setVar(name, value) {
+                docEl.style.setProperty(name, value);
+            }
+
+            // Load cấu hình font/line đã lưu
+            const savedFont = localStorage.getItem(FONT_KEY);
+            const savedLine = localStorage.getItem(LINE_KEY);
+            if (savedFont) setVar('--reader-font-size', savedFont);
+            if (savedLine) setVar('--reader-line-height', savedLine);
+
+            const fontSmaller = document.getElementById('fontSmaller');
+            const fontLarger = document.getElementById('fontLarger');
+            const lineTighter = document.getElementById('lineTighter');
+            const lineLooser = document.getElementById('lineLooser');
+
+            function adjustFont(delta) {
+                const style = getComputedStyle(document.getElementById('readerContent') || document.body);
+                const current = parseFloat(style.fontSize) || 20;
+                const next = Math.min(32, Math.max(12, current + delta));
+                const value = next + 'px';
+                setVar('--reader-font-size', value);
+                localStorage.setItem(FONT_KEY, value);
+            }
+
+            function adjustLine(delta) {
+                const style = getComputedStyle(document.getElementById('readerContent') || document.body);
+                const current = parseFloat(style.lineHeight) || 1.9;
+                const next = Math.min(3, Math.max(1.2, current + delta));
+                const value = next.toString();
+                setVar('--reader-line-height', value);
+                localStorage.setItem(LINE_KEY, value);
+            }
+
+            if (fontSmaller) fontSmaller.addEventListener('click', () => adjustFont(-1));
+            if (fontLarger) fontLarger.addEventListener('click', () => adjustFont(1));
+            if (lineTighter) lineTighter.addEventListener('click', () => adjustLine(-0.1));
+            if (lineLooser) lineLooser.addEventListener('click', () => adjustLine(0.1));
+
+            // ===== Bookmark vị trí đọc (scroll / trang ảnh) =====
+            function saveBookmark(extra) {
+                const data = Object.assign({
+                    scrollY: window.scrollY
+                }, extra || {});
+                localStorage.setItem(bookmarkKey, JSON.stringify(data));
+            }
+
+            // Mode ảnh: đồng bộ với idx
+            if (typeof images !== 'undefined' && typeof window.update === 'function') {
+                const originalUpdate = window.update;
+                window.update = function () {
+                    originalUpdate();
+                    saveBookmark({ pageIndex: idx });
+                };
+            } else {
+                // Text / PDF: lưu scroll khi rời trang
+                window.addEventListener('beforeunload', function () {
+                    saveBookmark();
+                });
+                window.addEventListener('scroll', function () {
+                    // throttle nhẹ
+                    if (window._readerScrollTimeout) return;
+                    window._readerScrollTimeout = setTimeout(function () {
+                        window._readerScrollTimeout = null;
+                        saveBookmark();
+                    }, 500);
+                });
+            }
+
+            // Khôi phục bookmark
+            try {
+                const raw = localStorage.getItem(bookmarkKey);
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    if (typeof data.pageIndex === 'number' && typeof images !== 'undefined') {
+                        if (data.pageIndex >= 0 && data.pageIndex < images.length) {
+                            idx = data.pageIndex;
+                            if (typeof update === 'function') update();
+                        }
+                    }
+                    if (typeof data.scrollY === 'number') {
+                        setTimeout(() => window.scrollTo(0, data.scrollY), 100);
+                    }
+                }
+            } catch { }
+
+            // ===== Trạng thái offline / lỗi tải PDF =====
+            const pdfFrame = document.getElementById('pdfFrame');
+            const pdfError = document.getElementById('pdfError');
+            function showPdfError() {
+                if (pdfError) {
+                    pdfError.classList.remove('d-none');
+                }
+            }
+            if (pdfFrame) {
+                pdfFrame.addEventListener('error', showPdfError);
+                window.addEventListener('offline', showPdfError);
+            }
+
+            // ===== Phím tắt đọc: ← → cho trang ảnh, F full-screen, D chế độ đêm =====
+            document.addEventListener('keydown', function (e) {
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+                // F: full-screen
+                if (e.key === 'f' || e.key === 'F') {
+                    e.preventDefault();
+                    if (pdfFrame && pdfFrame.requestFullscreen) {
+                        if (!document.fullscreenElement) {
+                            pdfFrame.requestFullscreen().catch(() => { });
+                        } else {
+                            document.exitFullscreen().catch(() => { });
+                        }
+                    }
+                }
+                // D: toggle night
+                if (e.key === 'd' || e.key === 'D') {
+                    e.preventDefault();
+                    document.body.classList.toggle('theme-dark');
+                }
+                // ← / →: chỉ dùng cho chế độ ảnh
+                if (typeof images !== 'undefined') {
+                    if (e.key === 'ArrowLeft') {
+                        if (typeof prevPage === 'function') prevPage();
+                    }
+                    if (e.key === 'ArrowRight') {
+                        if (typeof nextPage === 'function') nextPage();
+                    }
+                }
+            });
+        })();
+    </script>
+}
